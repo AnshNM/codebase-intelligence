@@ -39,3 +39,15 @@ def generate_embeddings(chunks: list[dict]) -> list[dict]:
             time.sleep(60)
 
     return chunks
+
+
+def generate_query_embedding(query: str) -> list[float]:
+    result = client.models.embed_content(
+        model=MODEL,
+        contents=query,
+        config=types.EmbedContentConfig(
+            task_type="CODE_RETRIEVAL_QUERY"
+        )
+    )
+
+    return result.embeddings[0].values

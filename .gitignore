@@ -24,3 +24,6 @@ venv/
 # Generated data
 data/
 *.log
+
+# Zoekt generated index
+.zoekt/
