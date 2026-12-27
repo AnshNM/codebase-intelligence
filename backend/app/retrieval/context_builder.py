@@ -1,5 +1,6 @@
 def build_context(retrieved_chunks):
     context = ""
+    src_map = {}
 
     for i, result in enumerate(retrieved_chunks, start = 1):
         chunk = result["chunk"]
@@ -16,5 +17,11 @@ def build_context(retrieved_chunks):
         context += f"Chunk: {name}\n"
         context += f"Content:\n{content}\n"
 
-    
-    return context
+        src_map[i] = {
+            "file_path": file_path,
+            "start_line": start_line,
+            "end_line": end_line,
+            "chunk_name": name
+        }
+
+    return context, src_map
