@@ -80,3 +80,15 @@ def build_triage_prompt(issue_title, issue_description, context):
     """
     
     return prompt
+
+def generate_triage_report(issue_title, issue_description, context):
+    prompt = build_triage_prompt(issue_title, issue_description, context)
+
+    interaction = client.interactions.create(
+        model=GENERATION_MODEL,
+        input=prompt
+    )
+
+    answer = interaction.output_text
+
+    return answer

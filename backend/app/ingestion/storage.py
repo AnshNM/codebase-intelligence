@@ -4,10 +4,26 @@ from pgvector.psycopg import register_vector
 from app.database import get_connection
 from pgvector import Vector
 
-def insert_chunks(chunks):
+
+def replace_repository_chunks(chunks, repository_url):
+    if not chunks:
+        raise ValueError("Cannot replace repository with empty chunks")
+
+    for chunk in chunks:
+        if chunk["repository_url"] != repository_url:
+            raise ValueError("Repository URL mismatch")
+
+        if chunk.get("embedding") is None:
+            raise ValueError("Missing embedding")
+
     conn = get_connection()
 
-    query = """
+    delete_query = """
+        DELETE FROM code_chunks
+        WHERE repository_url = %s;
+    """
+
+    insert_query = """
         INSERT INTO code_chunks (
             chunk_type, chunk_name, file_path,
             start_line, end_line, content,
@@ -21,25 +37,33 @@ def insert_chunks(chunks):
     """
 
     try:
-        register_vector(conn)
+        with conn.transaction():
+            register_vector(conn)
 
-        with conn.cursor() as cur:
-            cur.executemany(query, chunks)
+            with conn.cursor() as cur:
+                cur.execute(delete_query, (repository_url,))
 
-        conn.commit()
+                deleted_count = cur.rowcount
 
-        print("Chunks inserted into database successfully")
+                cur.executemany(insert_query, chunks)
 
-    except psycopg.Error as e:
-        conn.rollback()
-        print(f"Chunks insertion failed, rolled back: {e}")
+        print(f"Old chunks deleted: {deleted_count}")
+        print(f"New chunks inserted: {len(chunks)}")
+        print("Repository indexed successfully")
+
+    except Exception as e:
+        print(f"Repository indexing failed: {e}")
         raise
 
     finally:
         conn.close()
 
 
-def search_chunks(query_embedding: list[float], repository_url: str, limit: int = 5):
+def search_chunks(
+    query_embedding: list[float],
+    repository_url: str,
+    limit: int = 5
+):
     conn = get_connection()
 
     search_query = """
@@ -61,8 +85,11 @@ def search_chunks(query_embedding: list[float], repository_url: str, limit: int 
         register_vector(conn)
 
         with conn.cursor() as cur:
-            cur.execute(search_query, (Vector(query_embedding), repository_url, limit))
-            
+            cur.execute(
+                search_query,
+                (Vector(query_embedding), repository_url, limit)
+            )
+
             results = cur.fetchall()
 
             return results
@@ -74,78 +101,12 @@ def search_chunks(query_embedding: list[float], repository_url: str, limit: int 
     finally:
         conn.close()
 
-def search_chunks_by_keyword(user_query: str, repository_url: str, limit: int = 5):
-    conn = get_connection()
 
-    search_query = """
-        SELECT
-            chunk_name,
-            file_path,
-            start_line,
-            end_line,
-            content
-        FROM code_chunks
-        WHERE repository_url = %s
-        AND (
-            chunk_name ILIKE %s
-            OR content ILIKE %s
-        )
-        LIMIT %s;
-    """
-
-    try:
-        with conn.cursor() as cur:
-            cur.execute(search_query, (repository_url, f"%{user_query}%", f"%{user_query}%", limit))
-
-            results = cur.fetchall()
-
-            return results
-
-    except psycopg.Error as e:
-        print(f"Keyword search failed: {e}")
-        raise
-
-    finally:
-        conn.close()
-
-
-def search_chunks_by_fts(user_query: str, repository_url: str, limit: int = 5):
-    conn = get_connection()
-
-    search_query = """
-        SELECT
-            chunk_name,
-            file_path,
-            start_line,
-            end_line,
-            content,
-            ts_rank(
-                search_vector,
-                plainto_tsquery('simple', %s)
-            ) AS rank,
-            id
-        FROM code_chunks
-        WHERE repository_url = %s
-        AND search_vector @@ plainto_tsquery('simple', %s)
-        ORDER BY rank DESC
-        LIMIT %s;
-    """
-
-    try:
-        with conn.cursor() as cur:
-            cur.execute(search_query, (user_query, repository_url, user_query, limit))
-
-            results = cur.fetchall()
-
-            return results
-    except psycopg.Error as e:
-        print(f"FTS failed: {e}")
-        raise
-
-    finally:
-        conn.close()
-
-def reciprocal_rank_fusion(semantic_results: list[tuple], zoekt_results: list[tuple], k=60):
+def reciprocal_rank_fusion(
+    semantic_results: list[tuple],
+    zoekt_results: list[tuple],
+    k=60
+):
     scores = {}
     chunk_data = {}
 
@@ -159,7 +120,7 @@ def reciprocal_rank_fusion(semantic_results: list[tuple], zoekt_results: list[tu
 
     for rank, result in enumerate(zoekt_results, start=1):
         identity = result[-1]
-        
+
         score = 1 / (k + rank)
 
         scores[identity] = scores.get(identity, 0) + score
@@ -178,5 +139,5 @@ def reciprocal_rank_fusion(semantic_results: list[tuple], zoekt_results: list[tu
             "chunk": chunk_data[identity],
             "rrf_score": score
         })
-    
+
     return final_results
