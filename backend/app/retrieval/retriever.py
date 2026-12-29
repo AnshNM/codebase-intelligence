@@ -37,13 +37,7 @@ def retrieve_chunks(query, repository_url, repo_path, limit=5):
     print("\n--- ZOEKT RESULTS ---")
     for i, result in enumerate(zoekt_results[:10], start=1):
         print(i, result[0], result[1], result[2], result[3])
-
-
-    # zoekt_results = map_zoekt_results_to_chunks(
-    #     zoekt_raw_results,
-    #     repository_url,
-    #     repo_path
-    # )
+        
 
     # Hybrid retrieval using RRF
     final_results = reciprocal_rank_fusion(
