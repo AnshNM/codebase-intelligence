@@ -12,17 +12,41 @@ from app.ingestion.storage import (
 
 from app.retrieval.query_processor import extract_identifiers
 
+def deduplicate_chunks(chunks, limit=20):
+    if limit <= 0:
+        return []
 
+    seen = set()
+    unique_chunks = []
+
+    for chunk in chunks:
+        content = chunk[4].strip()
+
+        if content not in seen:
+            seen.add(content)
+            unique_chunks.append(chunk)
+
+        if len(unique_chunks) == limit:
+            break
+
+    return unique_chunks
+
+        
 def retrieve_all_strategies(query, repository_url, repo_path):
 
     # Generate query embedding
     query_embedding = generate_query_embedding(query)
 
     # Semantic search
-    semantic_results = search_chunks(
+    semantic_candidates = search_chunks(
         query_embedding,
         repository_url,
-        20
+        50
+    )
+
+    semantic_results = deduplicate_chunks(
+        semantic_candidates,
+        limit=20
     )
 
     # Extract identifiers for lexical search
