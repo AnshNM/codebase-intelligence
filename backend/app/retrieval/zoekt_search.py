@@ -14,10 +14,9 @@ def search_code(query: str):
     )
 
     response.raise_for_status()
-
     return response.json()
 
-def map_zoekt_results_to_chunks(zoekt_results, repository_url, repo_path):
+def map_zoekt_results_to_chunks(zoekt_results, repository_url, repo_path, query):
     files = zoekt_results.get("Result", {}).get("Files") or []
 
     if not files:
@@ -65,6 +64,14 @@ def map_zoekt_results_to_chunks(zoekt_results, repository_url, repo_path):
                     chunk_id, name, path, start, end, content = chunk
 
                     if start <= line_number <= end:
+                        if name == "res.send":
+                            print("\n--- EXACT MATCH TRACE ---")
+                            print("Zoekt file:", zoekt_path)
+                            print("Database file:", path)
+                            print("Matched line:", line_number)
+                            print("Chunk range:", start, end)
+                            print("Score:", zoekt_score)
+                            print("Chunk ID:", chunk_id)
                         if chunk_id not in matched_chunks:
                             matched_chunks[chunk_id] = {
                                 "data": (
@@ -86,9 +93,37 @@ def map_zoekt_results_to_chunks(zoekt_results, repository_url, repo_path):
 
         ranked_chunks = sorted(
             matched_chunks.values(),
-            key=lambda item: item["score"],
+            key=lambda item: (
+                item["data"][0] == query.strip(),
+                item["score"]
+            ),
             reverse=True
         )
+
+        print("\n--- ZOEKT DIAGNOSTICS ---")
+
+        print("Total matched files:", len(files))
+        print("Total mapped chunks:", len(ranked_chunks))
+
+        for file in files:
+            if file["FileName"] == "lib/response.js":
+                print("\nFound lib/response.js in raw results")
+
+        for match in file["LineMatches"]:
+            print(
+                "Line:", match["LineNumber"],
+                "Score:", match["Score"]
+            )
+
+        print("\n--- RES.SEND RANK ---")
+
+        for rank, item in enumerate(ranked_chunks, start=1):
+            if item["data"][0] == "res.send":
+                print(
+                    "Rank:", rank,
+                    "File:", item["data"][1],
+                    "Score:", item["score"]
+                )
 
         return [item["data"] for item in ranked_chunks]
 

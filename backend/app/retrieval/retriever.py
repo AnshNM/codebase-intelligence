@@ -10,8 +10,10 @@ from app.ingestion.storage import (
     reciprocal_rank_fusion
 )
 
+from app.retrieval.query_processor import extract_identifiers
 
-def retrieve_chunks(query, repository_url, repo_path, limit=5):
+
+def retrieve_all_strategies(query, repository_url, repo_path):
 
     # Generate query embedding
     query_embedding = generate_query_embedding(query)
@@ -23,26 +25,41 @@ def retrieve_chunks(query, repository_url, repo_path, limit=5):
         20
     )
 
+    # Extract identifiers for lexical search
+    identifiers = extract_identifiers(query)
+
+    lexical_query = identifiers[0] if identifiers else query
+
     # Zoekt search
-    zoekt_raw_results = search_code(query)
+    zoekt_raw_results = search_code(lexical_query)
 
     zoekt_results = map_zoekt_results_to_chunks(
-        zoekt_raw_results, repository_url, repo_path
+        zoekt_raw_results,
+        repository_url,
+        repo_path,
+        lexical_query
     )
-
-    print("\n--- SEMANTIC RESULTS ---")
-    for i, result in enumerate(semantic_results[:10], start=1):
-        print(i, result[0], result[1], result[2], result[3])
-
-    print("\n--- ZOEKT RESULTS ---")
-    for i, result in enumerate(zoekt_results[:10], start=1):
-        print(i, result[0], result[1], result[2], result[3])
-        
+    
 
     # Hybrid retrieval using RRF
-    final_results = reciprocal_rank_fusion(
+    hybrid_results = reciprocal_rank_fusion(
         semantic_results,
         zoekt_results
     )
 
-    return final_results[:limit]
+    return {
+        "semantic": semantic_results,
+        "zoekt": zoekt_results,
+        "hybrid": hybrid_results
+    }
+
+
+def retrieve_chunks(query, repository_url, repo_path, limit=5):
+
+    results = retrieve_all_strategies(
+        query,
+        repository_url,
+        repo_path
+    )
+
+    return results["hybrid"][:limit]
