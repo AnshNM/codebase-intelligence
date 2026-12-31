@@ -78,7 +78,7 @@ def retrieve_all_strategies(query, repository_url, repo_path):
     }
 
 
-def retrieve_chunks(query, repository_url, repo_path, limit=5):
+def retrieve_chunks(query, repository_url, repo_path, limit=10):
 
     results = retrieve_all_strategies(
         query,

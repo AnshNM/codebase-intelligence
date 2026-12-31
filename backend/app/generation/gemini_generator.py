@@ -1,6 +1,7 @@
 from google import genai
 from dotenv import load_dotenv
 import os
+import time
 
 def build_prompt(question, context):
     prompt = f"""
@@ -26,21 +27,16 @@ def build_prompt(question, context):
 
 load_dotenv()
 
-client = genai.Client()
+client = genai.Client(
+    http_options={
+        "timeout": 60000,
+        "retry_options": {
+            "attempts": 1
+        }
+    }
+)
 
 GENERATION_MODEL = "gemini-helium"
-
-def generate_answer(question, context):
-    prompt = build_prompt(question, context)
-
-    interaction = client.interactions.create(
-        model=GENERATION_MODEL,
-        input=prompt
-    )
-
-    answer = interaction.output_text
-
-    return answer
 
 def build_triage_prompt(issue_title, issue_description, context):
     prompt = f"""
@@ -81,14 +77,49 @@ def build_triage_prompt(issue_title, issue_description, context):
     
     return prompt
 
-def generate_triage_report(issue_title, issue_description, context):
-    prompt = build_triage_prompt(issue_title, issue_description, context)
+
+def generate_response(prompt, thinking_level):
+    start = time.perf_counter()
 
     interaction = client.interactions.create(
         model=GENERATION_MODEL,
-        input=prompt
+        input=prompt,
+        generation_config={
+            "thinking_level": thinking_level
+        }
     )
 
-    answer = interaction.output_text
+    elapsed = time.perf_counter() - start
 
-    return answer
+    usage = interaction.usage
+
+    print("\n--- GENERATION STATISTICS ---")
+    print("Model:", GENERATION_MODEL)
+    print("Thinking level:", thinking_level)
+    print(f"Generation time: {elapsed:.3f}s")
+
+    if usage:
+        print("Input tokens:", usage.total_input_tokens)
+        print("Output tokens:", usage.total_output_tokens)
+        print("Thinking tokens:", usage.total_thought_tokens)
+        print("Total tokens:", usage.total_tokens)
+
+    return interaction.output_text
+
+
+
+def generate_answer(question, context):
+    prompt = build_prompt(question, context)
+
+    return generate_response(prompt, "low")
+
+
+
+def generate_triage_report(issue_title, issue_description, context):
+    prompt = build_triage_prompt(
+        issue_title,
+        issue_description,
+        context
+    )
+
+    return generate_response(prompt, "medium")

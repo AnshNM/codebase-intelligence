@@ -52,4 +52,3 @@ for citation in resolved_citations:
 
 print("\nInvalid citations:")
 print(validation_result["invalid"])
-
