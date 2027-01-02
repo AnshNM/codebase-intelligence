@@ -25,18 +25,6 @@ def build_prompt(question, context):
 
     return prompt
 
-load_dotenv()
-
-client = genai.Client(
-    http_options={
-        "timeout": 60000,
-        "retry_options": {
-            "attempts": 1
-        }
-    }
-)
-
-GENERATION_MODEL = "gemini-helium"
 
 def build_triage_prompt(issue_title, issue_description, context):
     prompt = f"""
@@ -76,6 +64,24 @@ def build_triage_prompt(issue_title, issue_description, context):
     """
     
     return prompt
+
+
+
+
+load_dotenv()
+
+client = genai.Client(
+    http_options={
+        "timeout": 120000,
+        "retry_options": {
+            "attempts": 1
+        }
+    }
+)
+
+GENERATION_MODEL = "gemini-helium"
+
+
 
 
 def generate_response(prompt, thinking_level):

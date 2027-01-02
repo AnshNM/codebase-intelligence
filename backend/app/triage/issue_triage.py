@@ -7,32 +7,23 @@ from app.generation.citation_validator import (
     get_citation_status
 )
 
-def triage_issue(issue_title, issue_description, repository_url, repo_path):
+def triage_issue(issue_title, issue_description, repository_url, repo_path, limit=10):
     query = f"{issue_title}\n{issue_description}"
 
-    retrieved_chunks = retrieve_chunks(query, repository_url, repo_path)
-
-    for i, result in enumerate(retrieved_chunks, start=1):
-        chunk = result["chunk"]
-
-        print(f"\nResult {i}")
-        print("Name:", chunk[0])
-        print("File:", chunk[1])
-        print("Lines:", chunk[2], "-", chunk[3])
-        print("RRF Score:", result["rrf_score"])
+    retrieved_chunks = retrieve_chunks(query, repository_url, repo_path, limit)
 
     context, src_map = build_context(retrieved_chunks)
 
-    answer = generate_triage_report(issue_title, issue_description, context)
+    report = generate_triage_report(issue_title, issue_description, context)
 
-    validation_result = validate_citations(answer, src_map)
+    validation_result = validate_citations(report, src_map)
 
     resolved_citations = resolve_citations(validation_result, src_map)
 
     citation_status = get_citation_status(validation_result)
 
     return {
-        "answer": answer,
+        "report": report,
         "citations": resolved_citations,
         "citation_status": citation_status
     }
